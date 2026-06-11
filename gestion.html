@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diario Técnico de Obras - PIPO</title>
+    
+    <!-- Enlace al archivo de estilos externo -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Conexión con la aplicación móvil (PWA) -->
+    <link rel="manifest" href="manifest.json">
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+    </script>
+</head>
+<body>
+
+<div class="contenedor">
+    <h1>🛠️ CONTROL DE INSTALACIONES Y OBRAS</h1>
+    <div class="subtitulo">Registro Diario con Dictado por Voz y Fotos</div>
+
+    <div class="columnas">
+        <!-- COLUMNA IZQUIERDA: FORMULARIO -->
+        <div class="columna">
+            <h2>📝 Datos del Tajo de Hoy</h2>
+            
+            <label for="cliente">👤 Cliente / Ubicación de la Obra:</label>
+            <div class="campo-voz">
+                <input type="text" id="cliente" placeholder="Ej: Paco Martínez">
+                <button type="button" class="btn-micro" onclick="dictarA('cliente', this)">🎙️</button>
+            </div>
+
+            <label for="estado">📍 Estado actual de la vivienda:</label>
+            <div class="campo-voz">
+                <textarea id="estado" placeholder="Ej: Circuito probado a 3 bares..."></textarea>
+                <button type="button" class="btn-micro" onclick="dictarA('estado', this)">🎙️</button>
+            </div>
+
+            <label for="materiales">📦 Materiales pendientes:</label>
+            <div class="campo-voz">
+                <textarea id="materiales" placeholder="Ej: 2 codos cobre 18..."></textarea>
+                <button type="button" class="btn-micro" onclick="dictarA('materiales', this)">🎙️</button>
+            </div>
+
+            <label for="foto_obra">📷 Capturar o Adjuntar Fotos del tajo:</label>
+            <input type="file" id="foto_obra" accept="image/*" multiple onchange="procesarYComprimirFotos(event)">
+            
+            <div id="vista_previa_hoy" class="galeria-fotos"></div>
+
+            <button class="btn-guardar" onclick="guardarObra()">💾 Guardar en el Historial</button>
+        </div>
+
+        <!-- COLUMNA DERECHA: ARCHIVO Y BUSCADOR -->
+        <div class="columna">
+            <h2>🔍 Buscador y Archivo Técnico</h2>
+            <p class="texto-ayuda">Escribe el nombre del cliente para abrir su ficha:</p>
+            <div class="campo-voz">
+                <input type="text" id="buscador" onkeyup="buscarObra()" placeholder="🔍 Escribe para buscar...">
+                <button type="button" class="btn-micro" onclick="dictarA('buscador', this, true)">🎙️</button>
+            </div>
+            
+            <div id="lista_obras"></div>
+        </div>
+    </div>
+
+    <footer>
+        <p>© 2026 Juan José Rodríguez Serrano "PIPO" - Soluciones Digitales</p>
+    </footer>
+</div>
+
+<script>
+let archivoObras = JSON.parse(localStorage.getItem('archivo_pipo_obras')) || [];
+let listaFotosActuales = []; 
+
+window.onload = function() {
+    mostrarObras(""); 
+};
+
+function dictarA(idCampo, boton, esBuscador = false) {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    
+    if (!SpeechRecognition) {
+        alert("Tu móvil no soporta el dictado directo por voz. Usa el micro de tu teclado.");
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'es-ES';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function() { boton.classList.add('grabando'); };
+    recognition.onerror = function() { boton.classList.remove('grabando'); };
+    recognition.onend = function() { boton.classList.remove('grabando'); };
+
+    recognition.onresult = function(event) {
+        const textoDictado = event.results[0][0].transcript;
+        const campo = document.getElementById(idCampo);
+        
+        if (esBuscador) {
+            campo.value = textoDictado;
+            buscarObra(); 
+        } else {
+            if (campo.value) {
+                campo.value += " " + textoDictado;
+            } else {
+                campo.value = textoDictado;
+            }
+        }
+    };
+    recognition.start();
+}
+
+function procesarYComprimirFotos(event) {
+    let archivos = event.target.files;
+    let contenedorPreview = document.getElementById('vista_previa_hoy');
+
+    for (let i = 0; i < archivos.length; i++) {
+        let reader = new FileReader();
+        reader.onload = function(e) {
+            let imgParaComprimir = new Image();
+            imgParaComprimir.src = e.target.result;
+            
+            imgParaComprimir.onload = function() {
+                let canvas = document.createElement('canvas');
+                let ctx = canvas.getContext('2d');
+                
+                let maxAncho = 800;
+                let escala = maxAncho / imgParaComprimir.width;
+                canvas.width = maxAncho;
+                canvas.height = imgParaComprimir.height * escala;
+                
+                ctx.drawImage(imgParaComprimir, 0, 0, canvas.width, canvas.height);
+                let fotoComprimidaBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                
+                listaFotosActuales.push(fotoComprimidaBase64);
+                
+                let imgMiniatura = document.createElement('img');
+                imgMiniatura.src = fotoComprimidaBase64;
+                imgMiniatura.className = "foto-miniatura";
+                contenedorPreview.appendChild(imgMiniatura);
+            }
+        }
+        reader.readAsDataURL(archivos[i]);
+    }
+}
+
+function guardarObra() {
+    let cliente = document.getElementById('cliente').value.trim();
+    let estado = document.getElementById('estado').value.trim();
+    let materiales = document.getElementById('materiales').value.trim();
+
+    if (!cliente) {
+        alert("Introduce el nombre del cliente.");
+        return;
+    }
+
+    let indiceExistente = archivoObras.findIndex(o => o.cliente.toLowerCase() === cliente.toLowerCase());
+    let fotosFinales = [];
+
+    if (indiceExistente !== -1) {
+        fotosFinales = archivoObras[indiceExistente].fotos.concat(listaFotosActuales);
+    } else {
+        fotosFinales = listaFotosActuales;
+    }
+
+    let nuevaObra = {
+        cliente: cliente,
+        estado: estado,
+        materiales: materiales,
+        fotos: fotosFinales,
+        fecha: new Date().toLocaleDateString('es-ES')
+    };
+
+    if (indiceExistente !== -1) {
+        archivoObras[indiceExistente] = nuevaObra;
+    } else {
+        archivoObras.push(nuevaObra);
+    }
+
+    localStorage.setItem('archivo_pipo_obras', JSON.stringify(archivoObras));
+
+    document.getElementById('cliente').value = "";
+    document.getElementById('estado').value = "";
+    document.getElementById('materiales').value = "";
+    document.getElementById('foto_obra').value = "";
+    document.getElementById('vista_previa_hoy').innerHTML = "";
+    listaFotosActuales = []; 
+
+    alert("¡Ficha técnica guardada con éxito!");
+    
+    document.getElementById('buscador').value = "";
+    mostrarObras("");
+}
+
+function mostrarObras(filtro = "") {
+    let contenedor = document.getElementById('lista_obras');
+    contenedor.innerHTML = "";
+
+    if (filtro.trim() === "") {
+        contenedor.innerHTML = "<p class='mensaje-vacio'>Introduce un nombre para ver su historial técnico.</p>";
+        return;
+    }
+
+    let obrasFiltradas = archivoObras.filter(o => o.cliente.toLowerCase().includes(filtro.toLowerCase()));
+
+    if (obrasFiltradas.length === 0) {
+        contenedor.innerHTML = "<p class='mensaje-error'>No hay registros que coincidan.</p>";
+        return;
+    }
+
+    obrasFiltradas.forEach(obra => {
+        let div = document.createElement('div');
+        div.className = "tarjeta-obra";
+        
+        let htmlFotos = '<div class="galeria-fotos">';
+        if (obra.fotos && obra.fotos.length > 0) {
+            obra.fotos.forEach(fotoUrl => {
+                htmlFotos += `<img src="${fotoUrl}" class="foto-miniatura">`;
+            });
+        }
+        htmlFotos += '</div>';
+
+        div.innerHTML = `
+            <h3>👤 ${obra.cliente}</h3>
+            <span class="fecha-tag">📅 Actualizado el ${obra.fecha}</span>
+            
+            <div class="info-bloque">
+                <strong>📍 Estado actual:</strong>
+                <p style="margin:5px 0 0 0; font-size:14px; color:#444;">${obra.estado || 'No especificado.'}</p>
+            </div>
+            
+            <div class="info-bloque bloque-materiales">
+                <strong style="color:#cc0000;">📦 Materiales pendientes:</strong>
+                <p style="margin:5px 0 0 0; font-size:14px; color:#444;">${obra.materiales || 'Ninguno.'}</p>
+            </div>
+            
+            <strong style="font-size:14px; color:#003366; display:block; margin-top:10px;">📸 Archivo Gráfico:</strong>
+            ${htmlFotos}
+        `;
+        contenedor.appendChild(div);
+    });
+}
+
+function buscarObra() {
+    let textoBusqueda = document.getElementById('buscador').value;
+    mostrarObras(textoBusqueda);
+}
+</script>
+
+</body>
+</html>

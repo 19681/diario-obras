@@ -1,0 +1,16 @@
+{
+  "name": "Control de Obras PIPO",
+  "short_name": "PIPO Obras",
+  "start_url": "gestion.html",
+  "display": "standalone",
+  "background_color": "#002244",
+  "theme_color": "#0056b3",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3255/3255533.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
